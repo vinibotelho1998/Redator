@@ -208,6 +208,103 @@
       app.pristine = true; app.dirty = false; app.filePath = null;
     }
 
+    // 3c2. XLSX abre convertido para ver: aba aberta primeiro, ocultas de fora, formato de cada célula
+    {
+      const fmt = (v, code) => rt.formatXlsxNumber(v, code).text;
+      const casos = [
+        [1234.5, '#,##0.00', '1.234,50'], [0.398, '0.0%', '39,8%'], [0.0525, '0.0%', '5,3%'], [46331, 'dd/mm/yyyy', '05/11/2026'],
+        [46331.5, 'dd/mm/yyyy hh:mm', '05/11/2026 12:00'], [46331, 'd "de" mmmm "de" yyyy', '5 de novembro de 2026'], [0.75, 'h:mm AM/PM', '6:00 PM'],
+        [1.5, '[h]:mm:ss', '36:00:00'], [1500, '"R$" #,##0.00', 'R$ 1.500,00'], [-1500, '"R$" #,##0.00', '-R$ 1.500,00'],
+        [0, '_-"R$" * #,##0.00_-;-"R$" * #,##0.00_-;_-"R$" * "-"??_-;_-@_-', 'R$ -'], [-42, '#,##0;[Red](#,##0)', '(42)'],
+        [123456, '0.00E+00', '1,23E+05'], [40402740000179, 'General', '4,04027E+13'], [0.3981270352, 'General', '0,3981270352'], [7, '000', '007'],
+        [1.005, '0.00', '1,01'], [2.675, '#,##0.00', '2,68'], [0.145 * 3, '0.00', '0,44'],
+      ];
+      const errados = casos.filter(([v, code, want]) => fmt(v, code) !== want).map(([v, code, want]) => [v, code, want, fmt(v, code)]);
+      expect('xlsx: formatos de número, data, hora e moeda como o Excel mostra', errados.length === 0, errados);
+      expect('xlsx: seção [Red] pinta o negativo de vermelho', rt.formatXlsxNumber(-42, '#,##0;[Red](#,##0)').color === 'FF0000');
+      const perto = (a, b) => [0, 2, 4].every((i) => Math.abs(parseInt(a.substr(i, 2), 16) - parseInt(b.substr(i, 2), 16)) <= 2);
+      expect('xlsx: tint clareia e escurece a cor do tema', perto(rt.xlsxTint('4472C4', 0.5999), 'B4C6E7') && perto(rt.xlsxTint('4472C4', -0.25), '2F5597'), [rt.xlsxTint('4472C4', 0.5999), rt.xlsxTint('4472C4', -0.25)]);
+
+      await open('planilha.xlsx');
+      const doc = app.view.state.doc;
+      const all = doc.textBetween(0, doc.content.size, '\n', ' ');
+      const heads = [];
+      const tables = [];
+      doc.forEach((n) => { if (n.type.name === 'table') tables.push(n); else if (n.attrs.styleId && n.textContent) heads.push(n.textContent); });
+      await sleep(400);
+      expect('xlsx: abre convertido, no modo planilha', app.importKind === 'xlsx' && app.format === 'docx' && app.sheetView.active && app.root.classList.contains('sheet-mode'), { kind: app.importKind, format: app.format, ativo: app.sheetView.active });
+      expect('xlsx: a aba aberta no Excel vem primeiro e a oculta fica de fora', heads.join('|') === 'Resumo|Notas' && tables.length === 2 && !/Listas|não deve aparecer/.test(all), heads);
+      expect('xlsx: linha e coluna ocultas ficam de fora', !/Oculta|segredo/.test(all) && /depois/.test(all), all.slice(0, 300));
+      const t = tables[0];
+      const row = (k) => { const out = []; t.child(k).forEach((c) => out.push(c)); return out; };
+      expect('xlsx: letras das colunas no topo, sem a F oculta', row(0).map((c) => c.textContent).join('|') === '|A|B|C|D|E|G', row(0).map((c) => c.textContent));
+      const nums = [];
+      t.forEach((r, _o, k) => { if (k) nums.push(r.firstChild.textContent); });
+      expect('xlsx: números das linhas na primeira coluna, sem a 6 oculta', nums.join('|') === '1|2|3|4|5|7|8', nums);
+      const achar = (txt) => { let hit = null; t.descendants((n) => { if (!hit && n.type.name === 'table_cell' && n.textContent === txt) hit = n; return !hit; }); return hit; };
+      const valores = ['1.234,50', '39,8%', '05/11/2026', '12', '2.469,00', '5,3%', 'VERDADEIRO', '0,3981270352', '#DIV/0!', 'R$ 1.500,00', '(42)'];
+      const faltam = valores.filter((v) => !achar(v));
+      expect('xlsx: valores já calculados no formato de cada célula', faltam.length === 0, faltam);
+      const titulo = achar('Relatório de vendas');
+      const grupo = achar('Grupo');
+      expect('xlsx: células mescladas na largura e na altura', titulo && titulo.attrs.colspan === 3 && grupo && grupo.attrs.rowspan === 2, { titulo: titulo && titulo.attrs.colspan, grupo: grupo && grupo.attrs.rowspan });
+      const produto = achar('Produto');
+      const bold = produto && produto.firstChild.firstChild && produto.firstChild.firstChild.marks.some((m) => m.type.name === 'b');
+      expect('xlsx: negrito, preenchimento do tema e de cor fixa', bold && produto.attrs.shd.fill === 'D9E2F3' && titulo.attrs.shd && perto(titulo.attrs.shd.fill, 'B4C6E7'), { bold, produto: produto && produto.attrs.shd, titulo: titulo && titulo.attrs.shd });
+      const negativo = achar('(42)');
+      const vermelho = negativo && negativo.firstChild.firstChild.marks.some((m) => m.type.name === 'color' && m.attrs.a.val === 'FF0000');
+      let mochila = null;
+      t.descendants((n) => { if (!mochila && n.type.name === 'table_cell' && n.textContent.startsWith('Mochila')) mochila = n; return !mochila; });
+      expect('xlsx: negativo em vermelho e quebra de linha dentro da célula', vermelho && mochila && mochila.firstChild.childCount === 3 && achar('1.234,50').firstChild.attrs.jc === 'right', { vermelho, mochila: mochila && mochila.firstChild.childCount });
+      const caderno = achar('Caderno');
+      const regras = [];
+      t.forEach((r) => regras.push(r.attrs.hRule));
+      expect('xlsx convertido: texto quebra dentro da célula e a linha cresce, sem cortar', caderno && !caderno.attrs.noWrap && regras.every((h) => h !== 'exact') && t.child(2).attrs.height === 600, { caderno: caderno && caderno.attrs.noWrap, regras: [...new Set(regras)], altura: t.child(2).attrs.height });
+      const encolhe = achar('Texto comprido que encolhe');
+      const tamanho = encolhe && encolhe.firstChild.firstChild.marks.find((m) => m.type.name === 'sz');
+      expect('xlsx convertido: reduzir para caber não deixa a letra ilegível', tamanho && tamanho.attrs.val === 22, tamanho && tamanho.attrs.val);
+      expect('xlsx convertido: bloco mesclado de várias linhas fica no meio da altura', grupo.attrs.vAlign === 'center' && caderno.attrs.vAlign === 'bottom', [grupo.attrs.vAlign, caderno.attrs.vAlign]);
+      expect('xlsx: abre só para leitura, sem cursor de edição', app.documentReadOnly === true && app.view.editable === false, { leitura: app.documentReadOnly, editavel: app.view.editable });
+      // a grade do modo planilha
+      const sv = app.sheetView;
+      const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+      expect('planilha: grade no lugar da página, sem a faixa, a régua e a página do Word', shown(sv.el) && !shown(app.ribbon.el) && !shown(app.scrollEl) && !shown(app.status.el) && !shown(document.querySelector('.ruler')),
+        { grade: shown(sv.el), faixa: shown(app.ribbon.el), pagina: shown(app.scrollEl) });
+      const abas = sv.tabBtns.map((b) => b.textContent);
+      expect('planilha: abas embaixo na ordem do Excel, com a que estava aberta marcada', abas.join('|') === 'Resumo|Notas' && sv.tabBtns[0].classList.contains('active') && sv.sheet.name === 'Resumo', abas);
+      expect('planilha: célula ativa, linhas congeladas e barra de fórmula vêm do arquivo', sv.nameBox.value === 'B3' && sv.formula.textContent === '1234,5' && sv.fr === 2 && sv.fc === 0, { nome: sv.nameBox.value, formula: sv.formula.textContent, congeladas: [sv.fr, sv.fc] });
+      sv.select(4, 2);
+      expect('planilha: a barra de fórmula mostra a fórmula da célula', sv.nameBox.value === 'B4' && sv.formula.textContent === '=B3*2', [sv.nameBox.value, sv.formula.textContent]);
+      sv.select(3, 2, 4, 2);
+      expect('planilha: Média, Contagem e Soma da seleção na barra de status', /Média: 1\.851,75/.test(sv.statsEl.textContent) && /Contagem: 2/.test(sv.statsEl.textContent) && /Soma: 3\.703,5/.test(sv.statsEl.textContent), sv.statsEl.textContent);
+      sv.select(1, 2);
+      expect('planilha: clicar numa célula mesclada seleciona a área inteira', sv.nameBox.value === 'A1' && sv.sel.c2 === 3 && sv.formula.textContent === 'Relatório de vendas', [sv.nameBox.value, sv.sel]);
+      sv.select(3, 1);
+      sv.scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      sv.scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
+      expect('planilha: setas andam e Shift+seta estende a seleção', sv.nameBox.value === 'B3' && sv.sel.r2 === 4 && sv.sel.c2 === 2, sv.sel);
+      sv.select(3, 1, 4, 2);
+      expect('planilha: copiar leva o texto como aparece, em colunas', sv.copyText() === 'Caderno\t1.234,50\nCaneta\t2.469,00', sv.copyText());
+      sv.select(6, 1);
+      expect('planilha: linha oculta é pulada', sv.rowH(6) === 0 && sv.nameBox.value === 'A6' && (() => { sv.select(5, 1); sv.move(1, 0); return sv.nameBox.value === 'A7'; })(), sv.nameBox.value);
+      expect('planilha: fórmula compartilhada anda com a célula', rt.xlsxShift('IFERROR(G3/E3,0)', 1, 0) === 'IFERROR(G4/E4,0)' && rt.xlsxShift('$A$1+B2+LOG10(C1)', 1, 1) === '$A$1+C3+LOG10(D2)' && rt.xlsxShift('"B2"&B2', 2, 0) === '"B2"&B4');
+      sv.setSheet(1);
+      const vaza = sv.textBox(1, 1);
+      const corta = sv.textBox(2, 1);
+      const cheio = sv.textBox(3, 1);
+      expect('planilha: texto sem quebra invade a vizinha vazia e é cortado na que tem valor', sv.sheet.name === 'Notas' && vaza && vaza.c1 > 1 && corta && corta.c1 === 1, { vaza: vaza && vaza.c1, corta: corta && corta.c1 });
+      expect('planilha: número que não cabe na coluna vira ###', cheio && /^#+$/.test(cheio.text), cheio && cheio.text);
+      sv.setZoom(1.5);
+      expect('planilha: zoom na barra de status', sv.zoomText.textContent === '150%' && sv.zoomRange.value === '150', sv.zoomText.textContent);
+      sv.setSheet(0);
+      expect('planilha: voltar à aba guarda a seleção dela', sv.sheet.name === 'Resumo' && sv.nameBox.value === 'A7', sv.nameBox.value);
+      expect('xlsx salvo como docx sem XML inválido', (await rt.validateZip(await rt.writeDocx(app.model, doc, { author: 'Teste' }))).length === 0);
+      app.pristine = true; app.dirty = false; app.filePath = null;
+      await open('planilha.csv');
+      expect('xlsx: o próximo documento volta à página do Word, editável', app.viewMode === 'print' && !app.sheetView.active && !app.root.classList.contains('sheet-mode') && app.documentReadOnly === false && app.view.editable === true, { modo: app.viewMode, ativo: app.sheetView.active, leitura: app.documentReadOnly });
+      app.pristine = true; app.dirty = false; app.filePath = null;
+    }
+
     // 3d. EPUB, página MHT, e-mail e OpenDocument plano
     {
       const scan = (doc) => {

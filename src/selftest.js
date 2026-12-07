@@ -7,6 +7,7 @@ import { writeHtml, readHtml } from './formats/html.js';
 import { writeText, readText } from './formats/text.js';
 import { writeOdt, readOdt } from './formats/odt.js';
 import { writeRtf, readRtf } from './formats/rtf.js';
+import { readXlsx, formatNumber as formatXlsxNumber, applyTint as xlsxTint, shiftFormula as xlsxShift } from './formats/xlsx.js';
 import { lossesForFormat } from './formats/compatibility.js';
 import { R } from './editor/render.js';
 import * as C from './editor/commands.js';
@@ -64,6 +65,7 @@ async function validateZip(bytes) {
 // ganchos usados pelos roteiros de teste locais
 export const testApi = {
   readDocx, writeDocx, readMarkdown, writeMarkdown, readHtml, writeHtml, readText, writeText, readOdt, writeOdt, readRtf, writeRtf,
+  readXlsx, formatXlsxNumber, xlsxTint, xlsxShift,
   normalize, firstDiff, validateZip, JSZip, TextSelection, lossesForFormat,
 };
 

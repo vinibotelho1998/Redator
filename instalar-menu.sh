@@ -19,7 +19,8 @@ dest.write_text('\n'.join([
     'Terminal=false', 'Categories=Office;WordProcessor;', 'StartupWMClass=Redator',
     'MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/msword;'
     'application/vnd.oasis.opendocument.text;application/pdf;application/rtf;text/rtf;text/markdown;'
-    'text/plain;text/csv;text/tab-separated-values;application/epub+zip;text/html;message/rfc822;', ''
+    'text/plain;text/csv;text/tab-separated-values;application/epub+zip;text/html;message/rfc822;'
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel.sheet.macroEnabled.12;', ''
 ]), encoding='utf-8')
 PY
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$dest"; fi

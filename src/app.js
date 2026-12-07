@@ -28,6 +28,7 @@ import { readDoc } from './formats/doc.js';
 import { readPdf } from './formats/pdf.js';
 import { readCsv, writeCsv } from './formats/csv.js';
 import { readEpub } from './formats/epub.js';
+import { readXlsx } from './formats/xlsx.js';
 import { readMht, readEml } from './formats/mime.js';
 import { loadImageSize, fitSize, contentWidthPx, dirName, encodeText } from './formats/common.js';
 import { PAPER_SIZES, MARGIN_PRESETS } from './model.js';
@@ -38,6 +39,7 @@ import { StatusBar } from './ui/statusbar.js';
 import { Ruler } from './ui/ruler.js';
 import { NavPane } from './ui/navpane.js';
 import { Backstage } from './ui/backstage.js';
+import { SheetView } from './ui/sheetview.js';
 import { openContextMenu } from './ui/contextmenu.js';
 import { openMenu, closeAllPopups, tooltip } from './ui/popup.js';
 import * as D from './ui/dialogs.js';
@@ -56,7 +58,7 @@ const FORMAT_INFO = {
   pdf: { label: 'PDF', filters: [{ name: 'PDF', extensions: ['pdf'] }] },
 };
 
-const EXT_FORMAT = { docx: 'docx', docm: 'docx', dotx: 'docx', dotm: 'docx', odt: 'odt', ott: 'odt', fodt: 'fodt', epub: 'epub', mht: 'mht', mhtml: 'mht', eml: 'eml', md: 'md', markdown: 'md', txt: 'txt', text: 'txt', log: 'txt', csv: 'csv', tsv: 'csv', html: 'html', htm: 'html', xhtml: 'html', rtf: 'rtf', doc: 'doc', dot: 'doc', pdf: 'pdf' };
+const EXT_FORMAT = { docx: 'docx', docm: 'docx', dotx: 'docx', dotm: 'docx', odt: 'odt', ott: 'odt', fodt: 'fodt', epub: 'epub', xlsx: 'xlsx', xlsm: 'xlsx', mht: 'mht', mhtml: 'mht', eml: 'eml', md: 'md', markdown: 'md', txt: 'txt', text: 'txt', log: 'txt', csv: 'csv', tsv: 'csv', html: 'html', htm: 'html', xhtml: 'html', rtf: 'rtf', doc: 'doc', dot: 'doc', pdf: 'pdf' };
 
 // arquivos de texto e de código abrem como texto puro, sem mexer nos bytes
 export const TEXT_EXTS = ['txt', 'text', 'log', 'json', 'jsonc', 'json5', 'xml', 'xsd', 'xsl', 'svg', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'config', 'properties', 'env',
@@ -94,6 +96,7 @@ const COMPAT = {
   doc: { format: 'docx', label: 'Modo de compatibilidade' },
   pdf: { format: 'docx', label: 'Convertido de PDF' },
   epub: { format: 'docx', label: 'Convertido de EPUB' },
+  xlsx: { format: 'docx', label: 'Convertido de planilha do Excel' },
   mht: { format: 'docx', label: 'Convertido de página da Web' },
   eml: { format: 'docx', label: 'Mensagem de e-mail' },
   fodt: { format: 'odt', label: 'Convertido de OpenDocument plano' },
@@ -241,7 +244,9 @@ class App {
     this.canvasEl = h('div', { class: 'doc-canvas' }, this.zoomEl);
     this.scrollEl = h('div', { class: 'doc-scroll', tabindex: '-1' }, this.canvasEl);
     this.guideEl = h('div', { class: 'ruler-guide', hidden: true });
-    this.docArea = h('div', { class: 'docarea' }, this.ruler.el, this.scrollEl, this.guideEl);
+    // planilha do Excel abre numa grade própria, no lugar da página
+    this.sheetView = new SheetView(this);
+    this.docArea = h('div', { class: 'docarea' }, this.ruler.el, this.scrollEl, this.guideEl, this.sheetView.el);
     this.workspace = h('div', { class: 'workspace' }, this.nav.el, this.docArea);
     this.styleEl = h('style', { id: 'doc-styles' });
     this.pageStyleEl = h('style', { id: 'page-size' });
@@ -417,6 +422,7 @@ class App {
     else if (format === 'doc') res = await readDoc(bytes);
     else if (format === 'pdf') res = await this.readPdfBytes(bytes, path, opts);
     else if (format === 'epub') res = await readEpub(bytes);
+    else if (format === 'xlsx') res = await readXlsx(bytes);
     else if (format === 'mht') res = await readMht(bytes);
     else if (format === 'eml') res = await readEml(bytes);
     else if (format === 'fodt') res = await readOdt(bytes);
@@ -432,7 +438,9 @@ class App {
     const compat = !!kind;
     this.setDocument(res.model, res.doc, { path: compat ? null : path, format: compat ? COMPAT[kind].format : format || 'txt', name: baseName(path) });
     if (compat) { this.importPath = path; this.importKind = kind; this.pristine = false; this.updateTitle(); }
-    this.setDocumentReadOnly(readonly);
+    if (kind === 'xlsx' && res.workbook) this.sheetView.show(res.workbook);
+    // planilha é só para ver: sem cursor de edição nem alça de coluna
+    this.setDocumentReadOnly(readonly || kind === 'xlsx');
     if (readonly) this.setInfo('Somente leitura');
     this.host.setDocState({ filePath: path, addRecent: true });
     this.host.addRecent(path);
@@ -554,6 +562,7 @@ class App {
     this.view.dom.classList.toggle('show-markup', this.showMarkup);
     this.layout.setZoom(this.prefs.zoom || 1);
     this.layout.updateCanvas();
+    if (this.sheetView.active) this.sheetView.hide();
     this.scrollEl.scrollTop = 0;
     this.updateTitle();
     this.ribbon.renderStyles && this.ribbon.renderStyles();
@@ -975,6 +984,7 @@ class App {
   // ------------------------------------------------------------ edição
 
   focusEditor() {
+    if (this.sheetView && this.sheetView.active) { this.sheetView.focus(); return; }
     const v = this.activeView || this.view;
     if (v && !this.backstage.isOpen && !D.isDialogOpen()) v.focus();
   }
@@ -1655,6 +1665,8 @@ class App {
       : { s: () => (e.shiftKey ? this.saveAs() : this.save()), o: () => this.openDialog(), n: () => this.newDocument(), p: () => this.print(), w: () => this.requestCloseWindow() };
     if (!e.altKey && !(pt ? false : e.shiftKey && key !== 's') && global[key]) { stop(); global[key](); return; }
     if (inInput) return;
+    // na planilha, setas, Ctrl+C e Ctrl+A ficam com a grade
+    if (this.sheetView && this.sheetView.active) return;
     if (e.altKey && /^Digit[1-3]$/.test(code)) { stop(); const id = R.headingStyleId(Number(code.slice(5))); if (id) this.cmd('applyStyle', id); return; }
     if (e.shiftKey && code === 'Digit8') { stop(); this.toggleMarks(); return; }
     if (e.shiftKey && key === 'c') { stop(); this.formatPainter(false, true); return; }

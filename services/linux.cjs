@@ -36,6 +36,7 @@ const mimeTypes = {
   '.doc': 'application/msword', '.pdf': 'application/pdf', '.md': 'text/markdown',
   '.txt': 'text/plain', '.rtf': 'application/rtf', '.odt': 'application/vnd.oasis.opendocument.text',
   '.epub': 'application/epub+zip', '.csv': 'text/csv',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
 async function defaultStatus() {

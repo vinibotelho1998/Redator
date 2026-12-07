@@ -118,12 +118,17 @@ não traz mais o WordPad, ele também serve para abrir os `.rtf` que sobraram.
 | Livro digital `.epub` | ✅ | como `.docx` |
 | E-mail `.eml` | ✅ | como `.docx` |
 | CSV `.csv` `.tsv` | ✅ como tabela | ✅ |
+| Planilha do Excel `.xlsx` `.xlsm` | ✅ para ver | como `.docx` |
 | Texto `.txt` `.log` e código: `.json` `.xml` `.yaml` `.ini` `.sql` `.ps1` `.py` `.js` e outros | ✅ | ✅ |
 
 O `.doc` antigo abre em modo de compatibilidade, com títulos numerados, listas,
 tabelas com células mescladas, imagens, links, sumário, notas de rodapé e
 cabeçalho. PDF, EPUB, MHT, e-mail e OpenDocument plano abrem convertidos. Nos
 dois casos, salvar grava um arquivo novo ao lado e não toca no original.
+
+A planilha do Excel abre no Layout da Web, uma tabela por aba visível, com as
+letras das colunas, os números das linhas e os valores já calculados no formato
+de cada célula. Abas, linhas e colunas ocultas ficam de fora.
 
 ## Linux
 

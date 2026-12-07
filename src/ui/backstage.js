@@ -25,7 +25,7 @@ function when(ms) {
 
 const EXT_ICON = {
   docx: 'word16', docm: 'word16', dotx: 'word16', dotm: 'word16', doc: 'word16', dot: 'word16', rtf: 'word16',
-  pdf: 'pdf16', md: 'md16', markdown: 'md16', csv: 'sheet16', tsv: 'sheet16', eml: 'mail16', epub: 'book16',
+  pdf: 'pdf16', md: 'md16', markdown: 'md16', csv: 'sheet16', tsv: 'sheet16', xlsx: 'sheet16', xlsm: 'sheet16', eml: 'mail16', epub: 'book16',
   html: 'web16', htm: 'web16', xhtml: 'web16', mht: 'web16', mhtml: 'web16',
   json: 'code16', xml: 'code16', yaml: 'code16', yml: 'code16', ini: 'code16', sql: 'code16', js: 'code16', ts: 'code16', py: 'code16', ps1: 'code16', css: 'code16',
 };
